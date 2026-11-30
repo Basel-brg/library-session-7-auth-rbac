@@ -13,11 +13,18 @@ import { healthRouter } from "./routes/health.routes.js";
 import { uploadRouter } from "./routes/upload.routes.js";
 
 function getAllowedOrigins(): string[] {
-    const raw = process.env.CORS_ORIGINS ?? "http://localhost:3000,http://localhost:3001";
-    return raw
+    const defaults = [
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "https://library-books-basel.web.app",
+        "https://library-books-basel.firebaseapp.com",
+    ];
+    const raw = process.env.CORS_ORIGINS ?? "";
+    const configured = raw
         .split(",")
         .map((origin) => origin.trim())
         .filter(Boolean);
+    return Array.from(new Set([...defaults, ...configured]));
 }
 
 export const app = express();
