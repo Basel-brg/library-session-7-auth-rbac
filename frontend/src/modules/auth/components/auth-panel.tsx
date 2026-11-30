@@ -79,13 +79,6 @@ export function AuthPanel() {
     }
   }
 
-  function fillDemo(demoEmail: string, demoPassword: string) {
-    setMode("login");
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    setError(null);
-  }
-
   return (
     <section
       aria-label="تسجيل الدخول"
@@ -183,26 +176,6 @@ export function AuthPanel() {
           </span>
         </button>
       </form>
-
-      <div className="mt-5 border-t border-border pt-4">
-        <p className="mb-2 text-xs text-muted-foreground">حسابات تجريبية سريعة:</p>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => fillDemo("admin@library.local", "Admin123!")}
-            className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-warm-stone"
-          >
-            تعبئة ADMIN
-          </button>
-          <button
-            type="button"
-            onClick={() => fillDemo("user@library.local", "User123!")}
-            className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-warm-stone"
-          >
-            تعبئة USER
-          </button>
-        </div>
-      </div>
     </section>
   );
 }
