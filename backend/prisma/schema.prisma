@@ -12,6 +12,11 @@ enum Role {
   ADMIN
 }
 
+enum BorrowStatus {
+  BORROWED
+  RETURNED
+}
+
 model User {
   id            String         @id @default(uuid()) @db.Uuid
   name          String
@@ -21,6 +26,7 @@ model User {
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   refreshTokens RefreshToken[]
+  borrowRecords BorrowRecord[]
 
   @@map("users")
 }
@@ -38,13 +44,29 @@ model RefreshToken {
 }
 
 model Book {
-  id        String   @id @default(uuid()) @db.Uuid
-  title     String
-  author    String
-  genre     String
-  available Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id            String         @id @default(uuid()) @db.Uuid
+  title         String
+  author        String
+  genre         String
+  available     Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  borrowRecords BorrowRecord[]
 
   @@map("books")
+}
+
+model BorrowRecord {
+  id         String       @id @default(uuid()) @db.Uuid
+  userId     String       @map("user_id") @db.Uuid
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId     String       @map("book_id") @db.Uuid
+  book       Book         @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  status     BorrowStatus @default(BORROWED)
+  borrowedAt DateTime     @default(now()) @map("borrowed_at") @db.Timestamptz(6)
+  returnedAt DateTime?    @map("returned_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([bookId])
+  @@map("borrow_records")
 }

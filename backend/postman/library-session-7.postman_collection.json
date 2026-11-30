@@ -1,23 +1,59 @@
 {
   "info": {
     "name": "Library Session 7 — Secured Books API",
-    "description": "Postman collection for Session 7 Assignment: Auth (Register, Login, Refresh, Logout, Me) and RBAC-protected Books CRUD.",
+    "description": "Postman collection for Session 7 Assignment + Backend Security Hardening (RBAC, Ownership, CORS, HttpOnly Cookies, Helmet, Rate Limiting).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:3000" },
     { "key": "accessToken", "value": "" },
     { "key": "refreshToken", "value": "" },
-    { "key": "bookId", "value": "" }
+    { "key": "bookId", "value": "" },
+    { "key": "borrowId", "value": "" }
   ],
   "item": [
     {
-      "name": "Health",
+      "name": "Health & Security Headers",
       "item": [
         {
-          "name": "GET /health",
+          "name": "GET /health (Verify Helmet Headers)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Helmet headers present & X-Powered-By hidden', () => {",
+                  "  pm.response.to.have.header('X-Content-Type-Options', 'nosniff');",
+                  "  pm.response.to.have.header('X-Frame-Options', 'SAMEORIGIN');",
+                  "  pm.expect(pm.response.headers.has('X-Powered-By')).to.be.false;",
+                  "});"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "CORS Blocked Origin Check (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Untrusted Origin is blocked with 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Origin", "value": "https://evil.example.com" }],
             "url": "{{baseUrl}}/health"
           }
         }
@@ -52,12 +88,18 @@
           }
         },
         {
-          "name": "Login (ADMIN)",
+          "name": "Login (ADMIN) + Verify HttpOnly Cookie",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sets HttpOnly refreshToken cookie', () => {",
+                  "  const setCookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "  pm.expect(setCookie).to.include('refreshToken=');",
+                  "  pm.expect(setCookie).to.include('HttpOnly');",
+                  "});",
                   "const json = pm.response.json();",
                   "if (json.accessToken) pm.collectionVariables.set('accessToken', json.accessToken);",
                   "if (json.refreshToken) pm.collectionVariables.set('refreshToken', json.refreshToken);"
@@ -153,6 +195,18 @@
       "item": [
         {
           "name": "View Books (ADMIN / USER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.books && json.books.length > 0) pm.collectionVariables.set('bookId', json.books[0].id);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
@@ -215,6 +269,62 @@
             "method": "DELETE",
             "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
             "url": "{{baseUrl}}/api/books/{{bookId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Borrows (Resource Ownership)",
+      "item": [
+        {
+          "name": "Borrow Book (Creates Owned Record)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.borrow && json.borrow.id) pm.collectionVariables.set('borrowId', json.borrow.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookId\": \"{{bookId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/borrows"
+          }
+        },
+        {
+          "name": "List Borrows (USER sees own, ADMIN sees all)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/borrows"
+          }
+        },
+        {
+          "name": "Get Borrow Details (Ownership Enforced)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/borrows/{{borrowId}}"
+          }
+        },
+        {
+          "name": "Return Borrowed Book (Owner or ADMIN)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/borrows/{{borrowId}}/return"
           }
         }
       ]

@@ -1,24 +1,53 @@
+import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { HttpError } from "./errors/http-error.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requestLogger } from "./middleware/logger.js";
+import { apiRateLimiter } from "./middleware/rate-limit.middleware.js";
 import { authRouter } from "./routes/auth.routes.js";
 import { booksRouter } from "./routes/books.routes.js";
+import { borrowRouter } from "./routes/borrow.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
+
+function getAllowedOrigins(): string[] {
+    const raw = process.env.CORS_ORIGINS ?? "http://localhost:3000,http://localhost:3001";
+    return raw
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean);
+}
 
 export const app = express();
 
 // Security & core middlewares
+app.disable("x-powered-by");
 app.use(helmet());
-app.use(cors());
-app.use(express.json());
+app.use(
+    cors({
+        origin: (origin, callback) => {
+            if (!origin) {
+                return callback(null, true);
+            }
+            if (getAllowedOrigins().includes(origin)) {
+                return callback(null, true);
+            }
+            callback(new HttpError(403, "Origin not allowed by CORS"));
+        },
+        credentials: true,
+    })
+);
+app.use(cookieParser());
+app.use(express.json({ limit: "16kb" }));
 app.use(requestLogger);
 
 // Routes
 app.use("/", healthRouter);
+app.use("/api", apiRateLimiter);
 app.use("/api/auth", authRouter);
 app.use("/api/books", booksRouter);
+app.use("/api/borrows", borrowRouter);
 
 // Centralized error handler
 app.use(errorHandler);
