@@ -10,6 +10,7 @@ import { authRouter } from "./routes/auth.routes.js";
 import { booksRouter } from "./routes/books.routes.js";
 import { borrowRouter } from "./routes/borrow.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
+import { uploadRouter } from "./routes/upload.routes.js";
 
 function getAllowedOrigins(): string[] {
     const raw = process.env.CORS_ORIGINS ?? "http://localhost:3000,http://localhost:3001";
@@ -20,6 +21,9 @@ function getAllowedOrigins(): string[] {
 }
 
 export const app = express();
+
+// Trust reverse proxy (Render / Cloudflare) for rate limiting and secure cookies
+app.set("trust proxy", 1);
 
 // Security & core middlewares
 app.disable("x-powered-by");
@@ -48,6 +52,7 @@ app.use("/api", apiRateLimiter);
 app.use("/api/auth", authRouter);
 app.use("/api/books", booksRouter);
 app.use("/api/borrows", borrowRouter);
+app.use("/api/uploads", uploadRouter);
 
 // Centralized error handler
 app.use(errorHandler);

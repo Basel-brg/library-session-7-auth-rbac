@@ -10,6 +10,7 @@ import type {
 interface BooksToolbarProps {
   filter: BookFilterState;
   genres: string[];
+  canManageBooks?: boolean;
   onFilterChange: (next: BookFilterState) => void;
   onAddClick: () => void;
 }
@@ -17,6 +18,7 @@ interface BooksToolbarProps {
 export function BooksToolbar({
   filter,
   genres,
+  canManageBooks = true,
   onFilterChange,
   onAddClick,
 }: BooksToolbarProps) {
@@ -124,14 +126,16 @@ export function BooksToolbar({
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={onAddClick}
-        className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
-      >
-        <Plus className="h-4 w-4" aria-hidden="true" />
-        <span>إضافة كتاب</span>
-      </button>
+      {canManageBooks ? (
+        <button
+          type="button"
+          onClick={onAddClick}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>إضافة كتاب</span>
+        </button>
+      ) : null}
     </section>
   );
 }

@@ -1,7 +1,10 @@
 import { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../errors/http-error.js";
+import { type CacheStatus, getCache, invalidateCacheByPrefix, setCache } from "../lib/cache.js";
 import { prisma } from "../lib/prisma.js";
 import type { Book, CreateBookInput, UpdateBookInput } from "../schemas/book.schema.js";
+
+const BOOKS_LIST_CACHE_KEY = "books:list";
 
 const bookSelect = {
     id: true,
@@ -15,13 +18,20 @@ function isRecordNotFoundError(error: unknown): boolean {
     return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025";
 }
 
-export async function getAllBooks(): Promise<Book[]> {
+export async function getAllBooks(): Promise<{ books: Book[]; cacheStatus: CacheStatus }> {
+    const cached = getCache<Book[]>(BOOKS_LIST_CACHE_KEY);
+    if (cached !== undefined) {
+        console.log(`[${new Date().toISOString()}] [BOOKS_SERVICE] LIST_BOOKS cache=HIT count=${cached.length}`);
+        return { books: cached, cacheStatus: "HIT" };
+    }
+
     const books = await prisma.book.findMany({
         select: bookSelect,
         orderBy: { createdAt: "asc" },
     });
-    console.log(`[${new Date().toISOString()}] [BOOKS_SERVICE] LIST_BOOKS count=${books.length}`);
-    return books;
+    setCache(BOOKS_LIST_CACHE_KEY, books);
+    console.log(`[${new Date().toISOString()}] [BOOKS_SERVICE] LIST_BOOKS cache=MISS count=${books.length}`);
+    return { books, cacheStatus: "MISS" };
 }
 
 export async function getBookById(id: string): Promise<Book> {
@@ -42,6 +52,7 @@ export async function createNewBook(input: CreateBookInput): Promise<Book> {
         data: input,
         select: bookSelect,
     });
+    invalidateCacheByPrefix("books:");
     console.log(
         `[${new Date().toISOString()}] [BOOKS_SERVICE] CREATE_BOOK id=${created.id} title="${created.title}" available=${created.available}`
     );
@@ -55,6 +66,7 @@ export async function updateExistingBook(id: string, input: UpdateBookInput): Pr
             data: input,
             select: bookSelect,
         });
+        invalidateCacheByPrefix("books:");
         console.log(
             `[${new Date().toISOString()}] [BOOKS_SERVICE] UPDATE_BOOK id=${updated.id} fields=${Object.keys(input).join(",")}`
         );
@@ -73,6 +85,7 @@ export async function removeBook(id: string): Promise<void> {
         await prisma.book.delete({
             where: { id },
         });
+        invalidateCacheByPrefix("books:");
         console.log(`[${new Date().toISOString()}] [BOOKS_SERVICE] DELETE_BOOK id=${id}`);
     } catch (error) {
         if (isRecordNotFoundError(error)) {

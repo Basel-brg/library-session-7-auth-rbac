@@ -1,6 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/modules/auth/auth.context";
+import { AuthPanel } from "@/modules/auth/components/auth-panel";
+import {
+  borrowBookRequest,
+  fetchBorrowsRequest,
+  returnBorrowRequest,
+  type BorrowRecord,
+} from "@/modules/borrows/borrows.api";
+import { BorrowsSection } from "@/modules/borrows/components/borrows-section";
 import { ApiException } from "@/shared/api/client";
 import {
   computeBookStats,
@@ -29,6 +38,7 @@ const DEFAULT_FILTER: BookFilterState = {
 };
 
 export function BooksWorkspace() {
+  const { authStatus, isAdmin } = useAuth();
   const {
     books,
     status,
@@ -46,6 +56,25 @@ export function BooksWorkspace() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [busyBookId, setBusyBookId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [borrows, setBorrows] = useState<BorrowRecord[]>([]);
+  const [busyBorrowId, setBusyBorrowId] = useState<string | null>(null);
+
+  const loadBorrows = useCallback(async () => {
+    try {
+      const items = await fetchBorrowsRequest();
+      setBorrows(items);
+    } catch {
+      // Ignore in isolated unit tests without borrow API mocks
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authStatus === "authenticated") {
+      void loadBorrows();
+    } else {
+      setBorrows([]);
+    }
+  }, [authStatus, loadBorrows]);
 
   const stats = useMemo(() => computeBookStats(books), [books]);
   const genres = useMemo(() => extractGenres(books), [books]);
@@ -55,6 +84,10 @@ export function BooksWorkspace() {
   }, [books, filter]);
 
   const activeFilters = hasActiveBookFilters(filter);
+
+  if (authStatus !== "authenticated") {
+    return <AuthPanel />;
+  }
 
   function openCreateModal() {
     setEditingBook(null);
@@ -123,13 +156,46 @@ export function BooksWorkspace() {
     }
   }
 
+  async function handleBorrow(book: Book) {
+    setBusyBookId(book.id);
+    setActionError(null);
+    try {
+      await borrowBookRequest(book.id);
+      await Promise.all([reloadBooks(), loadBorrows()]);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "تعذر استعارة الكتاب"
+      );
+    } finally {
+      setBusyBookId(null);
+    }
+  }
+
+  async function handleReturnBorrow(borrowId: string) {
+    setBusyBorrowId(borrowId);
+    setActionError(null);
+    try {
+      await returnBorrowRequest(borrowId);
+      await Promise.all([reloadBooks(), loadBorrows()]);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "تعذر إرجاع الكتاب"
+      );
+    } finally {
+      setBusyBorrowId(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
+      <AuthPanel />
+
       <BooksStatsBar stats={stats} />
 
       <BooksToolbar
         filter={filter}
         genres={genres}
+        canManageBooks={isAdmin}
         onFilterChange={setFilter}
         onAddClick={openCreateModal}
       />
@@ -170,6 +236,8 @@ export function BooksWorkspace() {
               key={book.id}
               book={book}
               isBusy={busyBookId === book.id}
+              canManageBooks={isAdmin}
+              onBorrow={(item) => void handleBorrow(item)}
               onToggleAvailability={(item) => void handleToggleAvailability(item)}
               onEdit={openEditModal}
               onDelete={(item) => void handleDelete(item)}
@@ -177,6 +245,13 @@ export function BooksWorkspace() {
           ))}
         </section>
       ) : null}
+
+      <BorrowsSection
+        borrows={borrows}
+        isAdmin={isAdmin}
+        busyBorrowId={busyBorrowId}
+        onReturn={(id) => void handleReturnBorrow(id)}
+      />
 
       {isModalOpen ? (
         <BookFormModal

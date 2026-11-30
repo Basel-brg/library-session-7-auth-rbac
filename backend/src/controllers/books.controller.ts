@@ -13,7 +13,8 @@ import {
 } from "../services/books.service.js";
 
 export async function getBooks(_request: Request, response: Response): Promise<void> {
-    const books = await getAllBooks();
+    const { books, cacheStatus } = await getAllBooks();
+    response.setHeader("X-Cache", cacheStatus);
     response.json({ books });
 }
 

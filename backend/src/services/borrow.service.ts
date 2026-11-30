@@ -1,4 +1,5 @@
 import { HttpError } from "../errors/http-error.js";
+import { type CacheStatus, getCache, invalidateCacheByPrefix, setCache } from "../lib/cache.js";
 import type { AuthenticatedUser } from "../middleware/auth.middleware.js";
 import { prisma } from "../lib/prisma.js";
 
@@ -19,13 +20,29 @@ const borrowSelect = {
     },
 } as const;
 
-export async function listBorrows(user: AuthenticatedUser) {
+function getBorrowsCacheKey(user: AuthenticatedUser): string {
+    return user.role === "ADMIN" ? "borrows:list:admin" : `borrows:list:user:${user.id}`;
+}
+
+export async function listBorrows(user: AuthenticatedUser): Promise<{
+    borrows: Awaited<ReturnType<typeof prisma.borrowRecord.findMany>>;
+    cacheStatus: CacheStatus;
+}> {
+    const cacheKey = getBorrowsCacheKey(user);
+    const cached = getCache<Awaited<ReturnType<typeof prisma.borrowRecord.findMany>>>(cacheKey);
+    if (cached !== undefined) {
+        return { borrows: cached, cacheStatus: "HIT" };
+    }
+
     const where = user.role === "ADMIN" ? {} : { userId: user.id };
-    return prisma.borrowRecord.findMany({
+    const borrows = await prisma.borrowRecord.findMany({
         where,
         select: borrowSelect,
         orderBy: { borrowedAt: "desc" },
     });
+
+    setCache(cacheKey, borrows);
+    return { borrows, cacheStatus: "MISS" };
 }
 
 export async function getBorrowById(user: AuthenticatedUser, id: string) {
@@ -46,7 +63,7 @@ export async function getBorrowById(user: AuthenticatedUser, id: string) {
 }
 
 export async function borrowBook(userId: string, bookId: string) {
-    return prisma.$transaction(async (tx) => {
+    const created = await prisma.$transaction(async (tx) => {
         const book = await tx.book.findUnique({ where: { id: bookId } });
         if (!book) {
             throw new HttpError(404, "Book not found");
@@ -69,10 +86,14 @@ export async function borrowBook(userId: string, bookId: string) {
             select: borrowSelect,
         });
     });
+
+    invalidateCacheByPrefix("borrows:");
+    invalidateCacheByPrefix("books:");
+    return created;
 }
 
 export async function returnBorrowedBook(user: AuthenticatedUser, id: string) {
-    return prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
         const record = await tx.borrowRecord.findUnique({ where: { id } });
         if (!record) {
             throw new HttpError(404, "Borrow record not found");
@@ -86,7 +107,7 @@ export async function returnBorrowedBook(user: AuthenticatedUser, id: string) {
             throw new HttpError(409, "Book has already been returned");
         }
 
-        const updated = await tx.borrowRecord.update({
+        const res = await tx.borrowRecord.update({
             where: { id },
             data: {
                 status: "RETURNED",
@@ -100,6 +121,10 @@ export async function returnBorrowedBook(user: AuthenticatedUser, id: string) {
             data: { available: true },
         });
 
-        return updated;
+        return res;
     });
+
+    invalidateCacheByPrefix("borrows:");
+    invalidateCacheByPrefix("books:");
+    return updated;
 }

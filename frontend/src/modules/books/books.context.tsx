@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useAuth } from "@/modules/auth/auth.context";
 import { ApiException } from "@/shared/api/client";
 import {
   createBookRequest,
@@ -45,6 +46,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export function BooksProvider({ children }: { children: ReactNode }) {
+  const { authStatus } = useAuth();
   const [books, setBooks] = useState<Book[]>([]);
   const [status, setStatus] = useState<BooksLoadStatus>("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -67,8 +69,14 @@ export function BooksProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void reloadBooks();
-  }, [reloadBooks]);
+    if (authStatus === "authenticated") {
+      void reloadBooks();
+    } else if (authStatus === "unauthenticated") {
+      setBooks([]);
+      setErrorMessage(null);
+      setStatus("success");
+    }
+  }, [authStatus, reloadBooks]);
 
   const addBook = useCallback(async (payload: CreateBookPayload) => {
     console.info(`[BOOKS_UI] CREATE_BOOK_START title="${payload.title}"`);

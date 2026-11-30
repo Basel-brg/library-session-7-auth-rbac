@@ -17,7 +17,8 @@ function getAuthUser(request: Request) {
 
 export async function getBorrows(request: Request, response: Response): Promise<void> {
     const user = getAuthUser(request);
-    const borrows = await listBorrows(user);
+    const { borrows, cacheStatus } = await listBorrows(user);
+    response.setHeader("X-Cache", cacheStatus);
     response.json({ borrows });
 }
 
